@@ -15,6 +15,7 @@
 ### Changed
 
 - **BREAKING:** removed `ironscales_navigate` and `ironscales_back`. `tools/list` now returns every tool (`ironscales_status` plus the 6 domain tools) on a fresh session. Call domain tools directly; `ironscales_status` now reports the available tools instead of the current domain.
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 
 ### Fixed
 
