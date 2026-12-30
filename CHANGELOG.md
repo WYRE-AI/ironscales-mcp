@@ -14,6 +14,7 @@
 
 ### Changed
 
+- Require a valid X-Gateway-S2S header on the Cloudflare Workers /mcp route by default; refuse requests when CONDUIT_S2S_SECRET is unset unless MCP_ALLOW_INSECURE_DEV=1. Restrict CORS: no Access-Control-Allow-Origin by default, optional CORS_ALLOWED_ORIGINS allowlist. README: corrected Workers notes, added Deployment models.
 - **BREAKING:** removed `ironscales_navigate` and `ironscales_back`. `tools/list` now returns every tool (`ironscales_status` plus the 6 domain tools) on a fresh session. Call domain tools directly; `ironscales_status` now reports the available tools instead of the current domain.
 - Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 

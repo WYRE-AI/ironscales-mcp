@@ -3,7 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { createServer } from './server.js';
 import { runWithCredentials } from './utils/client.js';
 import { logger } from './utils/logger.js';
-import { verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
+import { KNOWN_PLACEHOLDER_SECRETS, verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
 
 /**
  * HTTP transport fails closed (CWE-306).
@@ -23,20 +23,6 @@ import { verifyS2sHeader, S2S_HEADER } from './s2s-verify.js';
  * environment. /health and /healthz stay unauthenticated and do not read
  * credentials. The stdio transport does not use S2S auth.
  */
-
-/** Public example values. A copied placeholder must not verify as a real secret. */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  'replace-with-a-real-secret',
-  'your-s2s-secret',
-  'your-secret',
-  'changeme',
-  'change-me',
-  'placeholder',
-  'secret',
-  'example',
-  'replace-me',
-  's2s-secret',
-]);
 
 const LOOPBACK_HOST = '127.0.0.1';
 
@@ -112,6 +98,10 @@ function resolveBindHost(insecureDev: boolean, env: NodeJS.ProcessEnv = process.
 }
 
 export async function startHttpTransport(): Promise<Server> {
+  const mode = process.env.AUTH_MODE || 'env';
+  if (mode !== 'env' && mode !== 'gateway') {
+    refuseStart('Refusing to start HTTP transport: Invalid AUTH_MODE: expected "env" or "gateway".');
+  }
   const { secret: s2sSecret, insecureDev } = resolveS2sSecret();
   const port = parseInt(process.env.MCP_HTTP_PORT || '8080', 10);
   const host = resolveBindHost(insecureDev);
@@ -121,7 +111,7 @@ export async function startHttpTransport(): Promise<Server> {
     // non-loopback host does not claim the server is starting.
     logger.error(INSECURE_DEV_WARNING);
   }
-  const isGatewayMode = process.env.AUTH_MODE === 'gateway';
+  const isGatewayMode = mode === 'gateway';
 
   const httpServer = createHttpServer(async (req, res) => {
     // Only the path is used, so parse against a fixed base rather than the
