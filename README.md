@@ -9,6 +9,45 @@ This is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) serve
 
 > **Part of the [MSP Claude Plugins](https://github.com/WYRE-AI) ecosystem** — a growing suite of AI integrations for the MSP stack. Built by MSPs, for MSPs.
 
+## Deployment models
+
+### Behind Conduit (supported)
+
+Conduit runs `ironscales-mcp` as a container sidecar and calls it through the Conduit gateway.
+The gateway signs every `/mcp` request with `X-Gateway-S2S`. The sidecar receives its own
+`CONDUIT_S2S_SECRET`. This is the supported production path.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `CONDUIT_S2S_SECRET` and sign every `/mcp` request with a valid `X-Gateway-S2S` header.
+The image defaults to `AUTH_MODE=gateway`, which requires `X-Ironscales-API-Key` and
+`X-Ironscales-Company-ID` on each request. With `AUTH_MODE=env` or when the mode is unset,
+provide `IRONSCALES_API_KEY` and `IRONSCALES_COMPANY_ID` in the environment.
+
+The Node HTTP server refuses to start with a missing or known placeholder secret.
+For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret and
+forces a loopback bind. A non-loopback `MCP_HTTP_HOST` is refused in that case.
+
+### Self-hosted Cloudflare Worker (not supported for production)
+
+The Worker entry (`src/worker.ts`) requires `CONDUIT_S2S_SECRET` as a Worker secret.
+Every `/mcp` request except OPTIONS preflight must carry a valid `X-Gateway-S2S`
+header signed with that secret. A missing or invalid signature returns 401.
+A missing or placeholder secret returns 503. For local development only,
+`MCP_ALLOW_INSECURE_DEV=1` permits an empty secret. Placeholders are always refused.
+
+The Worker defaults to `AUTH_MODE=env` and reads the Ironscales credentials from
+Worker bindings. Set `AUTH_MODE=gateway` to require the same credential headers as Node.
+Both health routes (`/health` and `/healthz`) remain open. OPTIONS returns 204.
+
+By default the Worker sends no `Access-Control-Allow-Origin` header. Set
+`CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to echo a matching
+`Origin` with `Vary: Origin`. Wildcards are ignored.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
+
 ## Interactive Incident Card (MCP Apps)
 
 `ironscales_incidents_get` renders as an interactive card in MCP Apps hosts
@@ -36,8 +75,8 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `IRONSCALES_COMPANY_ID` | For stdio and `AUTH_MODE=env` | Ironscales company ID |
 | `MCP_TRANSPORT` | No | `stdio` (default) or `http` |
 | `AUTH_MODE` | No | `gateway` (Docker image and Compose) or `env`. Gateway mode requires `X-Ironscales-API-Key` and `X-Ironscales-Company-ID` on each `/mcp` request and never falls back to `IRONSCALES_*`. `env` uses those variables only after S2S auth succeeds. Unset means `env` (stdio and single-tenant HTTP). |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder (`changeme`, `secret`, `replace-me`, `replace-with-a-real-secret`, and the other example values). Generate one with `openssl rand -hex 32`. Compose will not start without it. The value is never logged. |
-| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret still refuses to start. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret. The Node HTTP server logs an error and exits non-zero when this is empty or a known placeholder (`changeme`, `secret`, `replace-me`, `replace-with-a-real-secret`, and the other example values). Generate one with `openssl rand -hex 32`. Compose will not start without it. The value is never logged. |
+| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start Node HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret still refuses to start. |
 | `MCP_HTTP_HOST` | No | Bind address when a real `CONDUIT_S2S_SECRET` is set. Unset keeps `0.0.0.0`, the historical container bind. The image and Compose set `0.0.0.0` inside the container. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
