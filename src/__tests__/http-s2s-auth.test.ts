@@ -29,7 +29,7 @@ vi.mock('../utils/client.js', async (importOriginal) => {
 
 import { startHttpTransport } from '../http.js';
 
-const S2S_SECRET = 's2s-do-not-log-7f3a';
+const S2S_SECRET = 's2s-do-not-log-7f3a-local-test-secret';
 const ENV_API_KEY = 'env-api-key-must-not-be-used';
 const ENV_COMPANY_ID = 'env-company-must-not-be-used';
 
@@ -179,6 +179,20 @@ afterEach(async () => {
 });
 
 describe('HTTP startup', () => {
+  it.each(['invalid', 'basic'])('refuses to start with AUTH_MODE=%s', async (mode) => {
+    process.env.AUTH_MODE = mode;
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    const logs = captureStderr();
+    const exit = exitSpy();
+    try {
+      await expect(startHttpTransport()).rejects.toThrow('process.exit:1');
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(logs.text()).toContain('Invalid AUTH_MODE');
+    } finally {
+      logs.restore();
+    }
+  });
+
   it('rejects the startup promise when the port is already in use', async () => {
     process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
     const first = await listen();
@@ -374,6 +388,22 @@ describe('HTTP /mcp authentication', () => {
     process.env.IRONSCALES_COMPANY_ID = ENV_COMPANY_ID;
   });
 
+  it.each([undefined, 'env'])('uses environment credentials with AUTH_MODE=%s', async (mode) => {
+    if (mode === undefined) delete process.env.AUTH_MODE;
+    else process.env.AUTH_MODE = mode;
+    const server = await listen();
+    const response = await sendHttp({
+      port: server.port,
+      method: 'POST',
+      path: '/mcp',
+      headers: mcpHeaders({ 'x-gateway-s2s': mintS2sHeader(S2S_SECRET) }),
+      body: statusCall,
+    });
+    expect(response.status).toBe(200);
+    const status = JSON.parse(JSON.parse(response.body).result.content[0].text);
+    expect(status.companyId).toBe(ENV_COMPANY_ID);
+  });
+
   it('returns 401 when the S2S header is missing or invalid and does not log the secret', async () => {
     const logs = captureStderr();
     const server = await listen();
@@ -389,7 +419,7 @@ describe('HTTP /mcp authentication', () => {
         port: server.port,
         method: 'POST',
         path: '/mcp',
-        headers: mcpHeaders({ 'x-gateway-s2s': mintS2sHeader('wrong-secret') }),
+        headers: mcpHeaders({ 'x-gateway-s2s': mintS2sHeader('wrong-secret-for-http-signature-tests') }),
         body: statusCall,
       });
 

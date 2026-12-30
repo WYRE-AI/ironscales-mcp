@@ -10,6 +10,9 @@ import { createServer } from './server.js';
 import { runWithCredentials } from './utils/client.js';
 import { KNOWN_PLACEHOLDER_SECRETS, S2S_HEADER, verifyS2sHeader } from './s2s-verify.js';
 
+const MIN_S2S_SECRET_LENGTH = 32;
+
+/** Worker bindings: vendor credentials, AUTH_MODE, CONDUIT_S2S_SECRET, CORS_ALLOWED_ORIGINS and the local-development flag MCP_ALLOW_INSECURE_DEV. */
 export interface Env {
   IRONSCALES_API_KEY?: string;
   IRONSCALES_COMPANY_ID?: string;
@@ -43,14 +46,16 @@ export default {
     );
     headers.set('Access-Control-Expose-Headers', 'Mcp-Session-Id');
     headers.delete('Access-Control-Allow-Origin');
-    const origin = request.headers.get('Origin');
-    if (
-      origin &&
-      origin !== '*' &&
-      env.CORS_ALLOWED_ORIGINS?.split(',').some((entry) => entry.trim() === origin)
-    ) {
-      headers.set('Access-Control-Allow-Origin', origin);
-      headers.append('Vary', 'Origin');
+    const allowedOrigins = env.CORS_ALLOWED_ORIGINS?.trim();
+    if (allowedOrigins) {
+      const vary = headers.get('Vary')?.split(',');
+      if (!vary?.some((field) => field.trim().toLowerCase() === 'origin')) {
+        headers.append('Vary', 'Origin');
+      }
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== '*' && allowedOrigins.split(',').some((entry) => entry.trim() === origin)) {
+        headers.set('Access-Control-Allow-Origin', origin);
+      }
     }
     return new Response(response.body, {
       status: response.status,
@@ -75,11 +80,12 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
   const secret = env.CONDUIT_S2S_SECRET?.trim() ?? '';
   if (
+    (secret.length > 0 && secret.length < MIN_S2S_SECRET_LENGTH) ||
     KNOWN_PLACEHOLDER_SECRETS.has(secret.toLowerCase()) ||
     (!secret && env.MCP_ALLOW_INSECURE_DEV !== '1')
   ) {
     return Response.json(
-      { error: 'CONDUIT_S2S_SECRET is not configured with a real secret.' },
+      { error: `CONDUIT_S2S_SECRET must be a non-placeholder secret of at least ${MIN_S2S_SECRET_LENGTH} characters.` },
       { status: 503 }
     );
   }
@@ -90,7 +96,11 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  const gateway = env.AUTH_MODE === 'gateway';
+  const mode = env.AUTH_MODE || 'env';
+  if (mode !== 'env' && mode !== 'gateway') {
+    return Response.json({ error: 'Invalid AUTH_MODE: expected "env" or "gateway".' }, { status: 400 });
+  }
+  const gateway = mode === 'gateway';
   const apiKey = gateway ? request.headers.get('X-Ironscales-API-Key') : env.IRONSCALES_API_KEY;
   const companyId = gateway ? request.headers.get('X-Ironscales-Company-ID') : env.IRONSCALES_COMPANY_ID;
   if (gateway && (!apiKey || !companyId)) {

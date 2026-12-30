@@ -98,6 +98,10 @@ function resolveBindHost(insecureDev: boolean, env: NodeJS.ProcessEnv = process.
 }
 
 export async function startHttpTransport(): Promise<Server> {
+  const mode = process.env.AUTH_MODE || 'env';
+  if (mode !== 'env' && mode !== 'gateway') {
+    refuseStart('Refusing to start HTTP transport: Invalid AUTH_MODE: expected "env" or "gateway".');
+  }
   const { secret: s2sSecret, insecureDev } = resolveS2sSecret();
   const port = parseInt(process.env.MCP_HTTP_PORT || '8080', 10);
   const host = resolveBindHost(insecureDev);
@@ -107,7 +111,7 @@ export async function startHttpTransport(): Promise<Server> {
     // non-loopback host does not claim the server is starting.
     logger.error(INSECURE_DEV_WARNING);
   }
-  const isGatewayMode = process.env.AUTH_MODE === 'gateway';
+  const isGatewayMode = mode === 'gateway';
 
   const httpServer = createHttpServer(async (req, res) => {
     // Only the path is used, so parse against a fixed base rather than the

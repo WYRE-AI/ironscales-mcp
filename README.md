@@ -14,8 +14,8 @@ This is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) serve
 ### Behind Conduit (supported)
 
 Conduit runs `ironscales-mcp` as a container sidecar and calls it through the Conduit gateway.
-The gateway signs every `/mcp` request with `X-Gateway-S2S`. The sidecar receives its own
-`CONDUIT_S2S_SECRET`. This is the supported production path.
+The gateway signs every `/mcp` request with `X-Gateway-S2S`.
+Behind Conduit, `CONDUIT_S2S_SECRET` is the per-vendor key Conduit issues, not a shared master secret.
 
 ### Self-hosted Node container (supported, with S2S)
 
@@ -25,6 +25,7 @@ The image defaults to `AUTH_MODE=gateway`, which requires `X-Ironscales-API-Key`
 provide `IRONSCALES_API_KEY` and `IRONSCALES_COMPANY_ID` in the environment.
 
 The Node HTTP server refuses to start with a missing or known placeholder secret.
+If set, `AUTH_MODE` must be `env` or `gateway` for Node HTTP to start.
 For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret and
 forces a loopback bind. A non-loopback `MCP_HTTP_HOST` is refused in that case.
 
@@ -33,16 +34,17 @@ forces a loopback bind. A non-loopback `MCP_HTTP_HOST` is refused in that case.
 The Worker entry (`src/worker.ts`) requires `CONDUIT_S2S_SECRET` as a Worker secret.
 Every `/mcp` request except OPTIONS preflight must carry a valid `X-Gateway-S2S`
 header signed with that secret. A missing or invalid signature returns 401.
-A missing or placeholder secret returns 503. For local development only,
-`MCP_ALLOW_INSECURE_DEV=1` permits an empty secret. Placeholders are always refused.
+A missing secret, a placeholder, or a secret shorter than 32 characters returns 503. For local development only,
+`MCP_ALLOW_INSECURE_DEV=1` permits an empty secret. Short non-empty secrets and placeholders are always refused.
 
 The Worker defaults to `AUTH_MODE=env` and reads the Ironscales credentials from
 Worker bindings. Set `AUTH_MODE=gateway` to require the same credential headers as Node.
+An empty Worker mode defaults to `env`. Any other mode besides `env` or `gateway` returns 400 after S2S verification.
 Both health routes (`/health` and `/healthz`) remain open. OPTIONS returns 204.
 
 By default the Worker sends no `Access-Control-Allow-Origin` header. Set
 `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to echo a matching
-`Origin` with `Vary: Origin`. Wildcards are ignored.
+`Origin`. With the list configured, every response includes `Vary: Origin`. Wildcards are ignored.
 
 ### Durable Objects
 
@@ -80,7 +82,7 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `MCP_HTTP_HOST` | No | Bind address when a real `CONDUIT_S2S_SECRET` is set. Unset keeps `0.0.0.0`, the historical container bind. The image and Compose set `0.0.0.0` inside the container. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` and `/healthz` stay unauthenticated and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` and `/healthz` are health checks (no credentials required) and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 
