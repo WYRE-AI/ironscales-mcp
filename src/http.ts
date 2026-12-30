@@ -24,6 +24,7 @@ import { KNOWN_PLACEHOLDER_SECRETS, verifyS2sHeader, S2S_HEADER } from './s2s-ve
  * credentials. The stdio transport does not use S2S auth.
  */
 
+const MIN_S2S_SECRET_LENGTH = 32;
 const LOOPBACK_HOST = '127.0.0.1';
 
 const MISSING_S2S_SECRET_ERROR =
@@ -33,6 +34,10 @@ const MISSING_S2S_SECRET_ERROR =
 
 const PLACEHOLDER_S2S_SECRET_ERROR =
   'Refusing to start HTTP transport: CONDUIT_S2S_SECRET is a known placeholder. ' +
+  'Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.';
+
+const SHORT_S2S_SECRET_ERROR =
+  `Refusing to start HTTP transport: CONDUIT_S2S_SECRET is shorter than ${MIN_S2S_SECRET_LENGTH} characters. ` +
   'Generate a secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value.';
 
 const INSECURE_DEV_WARNING =
@@ -69,6 +74,9 @@ function resolveS2sSecret(env: NodeJS.ProcessEnv = process.env): { secret: strin
   const raw = (env.CONDUIT_S2S_SECRET ?? '').trim();
   if (raw && KNOWN_PLACEHOLDER_SECRETS.has(raw.toLowerCase())) {
     refuseStart(PLACEHOLDER_S2S_SECRET_ERROR);
+  }
+  if (raw && raw.length < MIN_S2S_SECRET_LENGTH) {
+    refuseStart(SHORT_S2S_SECRET_ERROR);
   }
   if (raw) return { secret: raw, insecureDev: false };
   if (env.MCP_ALLOW_INSECURE_DEV === '1') {
