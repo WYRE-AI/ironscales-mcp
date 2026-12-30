@@ -200,6 +200,30 @@ describe('HTTP startup', () => {
     await expect(startHttpTransport()).rejects.toMatchObject({ code: 'EADDRINUSE' });
   });
 
+  it.each([undefined, '1'])(
+    'refuses a 31-character secret after trimming with MCP_ALLOW_INSECURE_DEV=%s',
+    async (flag) => {
+      const secret = 'x'.repeat(31);
+      process.env.CONDUIT_S2S_SECRET = flag ? ` ${secret} ` : secret;
+      if (flag) process.env.MCP_ALLOW_INSECURE_DEV = flag;
+      const logs = captureStderr();
+      const exit = exitSpy();
+      try {
+        await expect(startHttpTransport()).rejects.toThrow('process.exit:1');
+        expect(exit).toHaveBeenCalledWith(1);
+        expect(logs.text()).toContain('CONDUIT_S2S_SECRET is shorter than 32 characters');
+        expect(logs.text()).not.toContain(secret);
+      } finally {
+        logs.restore();
+      }
+    },
+  );
+
+  it('starts with a 32-character secret', async () => {
+    process.env.CONDUIT_S2S_SECRET = 'x'.repeat(32);
+    expect((await listen()).port).toBeGreaterThan(0);
+  });
+
   it('refuses to start when CONDUIT_S2S_SECRET is empty', async () => {
     const logs = captureStderr();
     const exit = exitSpy();
